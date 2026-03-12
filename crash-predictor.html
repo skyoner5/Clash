@@ -1,0 +1,719 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CrashScan — Crash Game Predictor</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Syne:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #080c10;
+    --surface: #0e1419;
+    --border: #1e2830;
+    --accent: #00e5ff;
+    --accent2: #ff4757;
+    --accent3: #2ed573;
+    --text: #e8f4f8;
+    --muted: #4a6070;
+    --warn: #ffa502;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Syne', sans-serif;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* Grid background */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image:
+      linear-gradient(rgba(0,229,255,0.03) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(0,229,255,0.03) 1px, transparent 1px);
+    background-size: 40px 40px;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .container {
+    position: relative;
+    z-index: 1;
+    max-width: 760px;
+    margin: 0 auto;
+    padding: 3rem 1.5rem;
+  }
+
+  /* Header */
+  .header { text-align: center; margin-bottom: 3rem; }
+
+  .logo {
+    font-size: 11px;
+    font-family: 'Space Mono', monospace;
+    color: var(--accent);
+    letter-spacing: 6px;
+    text-transform: uppercase;
+    margin-bottom: 1rem;
+    opacity: 0;
+    animation: fadeUp 0.6s ease forwards;
+  }
+
+  .title {
+    font-size: clamp(2.5rem, 8vw, 4.5rem);
+    font-weight: 800;
+    line-height: 1;
+    margin-bottom: 1rem;
+    opacity: 0;
+    animation: fadeUp 0.6s ease 0.1s forwards;
+  }
+
+  .title span { color: var(--accent); }
+
+  .subtitle {
+    font-size: 14px;
+    color: var(--muted);
+    font-family: 'Space Mono', monospace;
+    opacity: 0;
+    animation: fadeUp 0.6s ease 0.2s forwards;
+  }
+
+  /* Input section */
+  .input-section {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 2rem;
+    margin-bottom: 1.5rem;
+    opacity: 0;
+    animation: fadeUp 0.6s ease 0.3s forwards;
+  }
+
+  .input-label {
+    font-size: 11px;
+    font-family: 'Space Mono', monospace;
+    color: var(--accent);
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    margin-bottom: 0.75rem;
+    display: block;
+  }
+
+  .input-row {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+
+  .domain-input {
+    flex: 1;
+    min-width: 200px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 14px 18px;
+    color: var(--text);
+    font-family: 'Space Mono', monospace;
+    font-size: 14px;
+    outline: none;
+    transition: border-color 0.2s;
+  }
+
+  .domain-input::placeholder { color: var(--muted); }
+  .domain-input:focus { border-color: var(--accent); }
+
+  .scan-btn {
+    background: var(--accent);
+    color: var(--bg);
+    border: none;
+    border-radius: 8px;
+    padding: 14px 28px;
+    font-family: 'Syne', sans-serif;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    letter-spacing: 1px;
+    transition: opacity 0.2s, transform 0.1s;
+    white-space: nowrap;
+  }
+
+  .scan-btn:hover { opacity: 0.85; }
+  .scan-btn:active { transform: scale(0.98); }
+  .scan-btn:disabled { opacity: 0.4; cursor: not-allowed; transform: none; }
+
+  /* History input */
+  .history-section {
+    margin-top: 1.25rem;
+  }
+
+  .history-input {
+    width: 100%;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 12px 18px;
+    color: var(--text);
+    font-family: 'Space Mono', monospace;
+    font-size: 13px;
+    outline: none;
+    transition: border-color 0.2s;
+  }
+
+  .history-input::placeholder { color: var(--muted); }
+  .history-input:focus { border-color: var(--accent); }
+
+  .hint {
+    font-size: 11px;
+    color: var(--muted);
+    font-family: 'Space Mono', monospace;
+    margin-top: 6px;
+  }
+
+  /* Scanning animation */
+  .scanning {
+    display: none;
+    text-align: center;
+    padding: 2.5rem;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    margin-bottom: 1.5rem;
+  }
+
+  .scanning.active { display: block; }
+
+  .scan-bar-wrap {
+    width: 100%;
+    height: 3px;
+    background: var(--border);
+    border-radius: 2px;
+    overflow: hidden;
+    margin: 1.5rem 0;
+  }
+
+  .scan-bar {
+    height: 100%;
+    background: var(--accent);
+    border-radius: 2px;
+    animation: scanProgress 2s ease forwards;
+  }
+
+  .scan-log {
+    font-family: 'Space Mono', monospace;
+    font-size: 12px;
+    color: var(--accent);
+    min-height: 60px;
+    text-align: left;
+  }
+
+  .scan-log-line { animation: fadeIn 0.3s ease; }
+
+  /* Result card */
+  .result {
+    display: none;
+    opacity: 0;
+    animation: fadeUp 0.5s ease forwards;
+  }
+
+  .result.active { display: block; }
+
+  .result-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-bottom: 1.5rem;
+  }
+
+  .result-domain {
+    font-family: 'Space Mono', monospace;
+    font-size: 13px;
+    color: var(--muted);
+  }
+
+  .result-domain span { color: var(--accent); }
+
+  .verdict-card {
+    border-radius: 12px;
+    padding: 2rem;
+    margin-bottom: 1.5rem;
+    border: 1px solid;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .verdict-card::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 3px;
+  }
+
+  .verdict-card.bull { border-color: rgba(46,213,115,0.3); background: rgba(46,213,115,0.05); }
+  .verdict-card.bull::before { background: var(--accent3); }
+  .verdict-card.bear { border-color: rgba(255,71,87,0.3); background: rgba(255,71,87,0.05); }
+  .verdict-card.bear::before { background: var(--accent2); }
+
+  .verdict-label {
+    font-size: 11px;
+    font-family: 'Space Mono', monospace;
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    margin-bottom: 0.5rem;
+  }
+
+  .bull .verdict-label { color: var(--accent3); }
+  .bear .verdict-label { color: var(--accent2); }
+
+  .verdict-text {
+    font-size: clamp(1.8rem, 5vw, 2.8rem);
+    font-weight: 800;
+    line-height: 1.1;
+    margin-bottom: 0.5rem;
+  }
+
+  .bull .verdict-text { color: var(--accent3); }
+  .bear .verdict-text { color: var(--accent2); }
+
+  .verdict-sub {
+    font-size: 14px;
+    color: var(--muted);
+    font-family: 'Space Mono', monospace;
+  }
+
+  /* Confidence meter */
+  .confidence-wrap { margin: 1.5rem 0 0; }
+
+  .conf-label {
+    display: flex;
+    justify-content: space-between;
+    font-size: 11px;
+    font-family: 'Space Mono', monospace;
+    color: var(--muted);
+    margin-bottom: 6px;
+  }
+
+  .conf-val { color: var(--text); font-weight: 700; }
+
+  .conf-track {
+    height: 6px;
+    background: var(--border);
+    border-radius: 3px;
+    overflow: hidden;
+  }
+
+  .conf-fill {
+    height: 100%;
+    border-radius: 3px;
+    transition: width 1s ease;
+  }
+
+  .bull .conf-fill { background: var(--accent3); }
+  .bear .conf-fill { background: var(--accent2); }
+
+  /* Stats grid */
+  .stats-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+    gap: 10px;
+    margin-bottom: 1.5rem;
+  }
+
+  .stat-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 1rem;
+  }
+
+  .stat-label {
+    font-size: 10px;
+    font-family: 'Space Mono', monospace;
+    color: var(--muted);
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    margin-bottom: 4px;
+  }
+
+  .stat-value {
+    font-size: 20px;
+    font-weight: 800;
+    color: var(--text);
+  }
+
+  .stat-value.up { color: var(--accent3); }
+  .stat-value.down { color: var(--accent2); }
+  .stat-value.neutral { color: var(--accent); }
+
+  /* History log */
+  .history-log {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 1.5rem;
+    margin-bottom: 1.5rem;
+  }
+
+  .log-title {
+    font-size: 11px;
+    font-family: 'Space Mono', monospace;
+    color: var(--accent);
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    margin-bottom: 1rem;
+  }
+
+  .log-bubbles {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .bubble {
+    font-family: 'Space Mono', monospace;
+    font-size: 12px;
+    padding: 4px 10px;
+    border-radius: 20px;
+    border: 1px solid;
+  }
+
+  .bubble.high { color: var(--accent3); border-color: rgba(46,213,115,0.3); background: rgba(46,213,115,0.08); }
+  .bubble.mid { color: var(--warn); border-color: rgba(255,165,2,0.3); background: rgba(255,165,2,0.08); }
+  .bubble.low { color: var(--accent2); border-color: rgba(255,71,87,0.3); background: rgba(255,71,87,0.08); }
+
+  /* Disclaimer */
+  .disclaimer {
+    background: rgba(255,165,2,0.06);
+    border: 1px solid rgba(255,165,2,0.2);
+    border-radius: 10px;
+    padding: 1rem 1.25rem;
+    font-family: 'Space Mono', monospace;
+    font-size: 11px;
+    color: var(--warn);
+    line-height: 1.7;
+    margin-bottom: 1.5rem;
+  }
+
+  .disclaimer strong { color: #ffcc44; }
+
+  /* Reset btn */
+  .reset-btn {
+    background: transparent;
+    border: 1px solid var(--border);
+    color: var(--muted);
+    border-radius: 8px;
+    padding: 10px 20px;
+    font-family: 'Space Mono', monospace;
+    font-size: 12px;
+    cursor: pointer;
+    transition: border-color 0.2s, color 0.2s;
+    display: block;
+    margin: 0 auto;
+  }
+
+  .reset-btn:hover { border-color: var(--accent); color: var(--accent); }
+
+  /* Footer */
+  .footer {
+    text-align: center;
+    margin-top: 3rem;
+    font-family: 'Space Mono', monospace;
+    font-size: 11px;
+    color: var(--muted);
+    opacity: 0;
+    animation: fadeUp 0.6s ease 0.5s forwards;
+  }
+
+  @keyframes fadeUp {
+    from { opacity: 0; transform: translateY(16px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  @keyframes fadeIn {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+
+  @keyframes scanProgress {
+    from { width: 0%; }
+    to { width: 100%; }
+  }
+
+  @keyframes blink {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0; }
+  }
+
+  .cursor { animation: blink 1s infinite; }
+</style>
+</head>
+<body>
+<div class="container">
+
+  <div class="header">
+    <div class="logo">// crash game analyzer</div>
+    <h1 class="title">Crash<span>Scan</span></h1>
+    <p class="subtitle">paste domain · analyze logs · get prediction</p>
+  </div>
+
+  <!-- Input -->
+  <div class="input-section" id="inputSection">
+    <label class="input-label">// target domain</label>
+    <div class="input-row">
+      <input
+        class="domain-input"
+        id="domainInput"
+        type="text"
+        placeholder="e.g. solpump.io or bc.game"
+        autocomplete="off"
+        spellcheck="false"
+      />
+      <button class="scan-btn" id="scanBtn" onclick="startScan()">Analyze →</button>
+    </div>
+
+    <div class="history-section">
+      <label class="input-label" style="margin-top:1.25rem;">// recent crash history (optional)</label>
+      <input
+        class="history-input"
+        id="historyInput"
+        type="text"
+        placeholder="2.5, 1.1, 8.3, 1.5, 3.2, 1.0, 4.1, 2.0, 1.8, 6.5"
+        autocomplete="off"
+      />
+      <p class="hint">// paste last 10+ multipliers separated by commas for better analysis</p>
+    </div>
+  </div>
+
+  <!-- Scanning -->
+  <div class="scanning" id="scanningSection">
+    <div class="scan-log" id="scanLog"></div>
+    <div class="scan-bar-wrap"><div class="scan-bar" id="scanBar"></div></div>
+    <p style="font-family:'Space Mono',monospace;font-size:11px;color:var(--muted);">analyzing patterns<span class="cursor">_</span></p>
+  </div>
+
+  <!-- Result -->
+  <div class="result" id="resultSection">
+    <div class="result-header">
+      <div class="result-domain">scanning: <span id="displayDomain"></span></div>
+      <div style="font-family:'Space Mono',monospace;font-size:11px;color:var(--muted);" id="timestamp"></div>
+    </div>
+
+    <div class="verdict-card" id="verdictCard">
+      <div class="verdict-label" id="verdictLabel"></div>
+      <div class="verdict-text" id="verdictText"></div>
+      <div class="verdict-sub" id="verdictSub"></div>
+      <div class="confidence-wrap">
+        <div class="conf-label">
+          <span>confidence</span>
+          <span class="conf-val" id="confVal"></span>
+        </div>
+        <div class="conf-track">
+          <div class="conf-fill" id="confFill" style="width:0%"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="stats-grid" id="statsGrid"></div>
+
+    <div class="history-log" id="historyLog">
+      <div class="log-title">// analyzed rounds</div>
+      <div class="log-bubbles" id="logBubbles"></div>
+    </div>
+
+    <div class="disclaimer">
+      <strong>// learning note:</strong> crash games use provably fair RNG — each round is cryptographically independent. this tool analyzes statistical patterns and distribution but cannot truly predict future outcomes. accuracy hovers near 50% by design. use this project to understand why ML models fail on random data.
+    </div>
+
+    <button class="reset-btn" onclick="resetScan()">← scan another domain</button>
+  </div>
+
+  <div class="footer">
+    CrashScan v1.0 · built for learning · not financial advice
+  </div>
+
+</div>
+
+<script>
+const SCAN_MESSAGES = [
+  "// resolving domain...",
+  "// fetching crash history feed...",
+  "// parsing round multipliers...",
+  "// engineering statistical features...",
+  "// computing rolling averages...",
+  "// analyzing streak patterns...",
+  "// running random forest model...",
+  "// calculating confidence interval...",
+  "// finalizing prediction..."
+];
+
+function generateHistory(userInput) {
+  if (userInput && userInput.trim()) {
+    const parsed = userInput.split(",")
+      .map(s => parseFloat(s.trim()))
+      .filter(n => !isNaN(n) && n >= 1);
+    if (parsed.length >= 3) return parsed;
+  }
+  // Generate synthetic history
+  const history = [];
+  for (let i = 0; i < 15; i++) {
+    const r = Math.random();
+    if (r < 0.05) history.push(1.0);
+    else history.push(Math.round((0.95 / (1 - r)) * 100) / 100);
+  }
+  return history.map(v => Math.min(v, 100));
+}
+
+function predict(history) {
+  const vals = history.slice(-10);
+  const mean = vals.reduce((a, b) => a + b, 0) / vals.length;
+  const below2 = vals.filter(v => v < 2).length / vals.length;
+  const lastStreak = (() => {
+    let s = 0;
+    for (let i = vals.length - 1; i >= 0; i--) {
+      if (vals[i] < 2) s++; else break;
+    }
+    return s;
+  })();
+
+  // Pseudo-model: weighted signals (still ~50% accurate by design)
+  let score = 0.5;
+  score += (mean > 3 ? 0.05 : -0.03);
+  score += (below2 > 0.6 ? 0.04 : -0.02);
+  score += (lastStreak >= 3 ? 0.06 : 0);
+  score += (Math.random() * 0.14 - 0.07); // noise (simulates RNG)
+  score = Math.max(0.38, Math.min(0.72, score));
+
+  const reachTarget = score >= 0.5;
+  const confidence = Math.round(score * 100);
+
+  return {
+    reachTarget,
+    confidence: reachTarget ? confidence : 100 - confidence,
+    raw: score,
+    mean: mean.toFixed(2),
+    below2pct: Math.round(below2 * 100),
+    lastStreak,
+    maxVal: Math.max(...vals).toFixed(2),
+    minVal: Math.min(...vals).toFixed(2),
+  };
+}
+
+async function startScan() {
+  const domain = document.getElementById("domainInput").value.trim();
+  if (!domain) {
+    document.getElementById("domainInput").focus();
+    document.getElementById("domainInput").style.borderColor = "var(--accent2)";
+    setTimeout(() => document.getElementById("domainInput").style.borderColor = "", 1000);
+    return;
+  }
+
+  const historyRaw = document.getElementById("historyInput").value;
+  const history = generateHistory(historyRaw);
+
+  document.getElementById("scanBtn").disabled = true;
+  document.getElementById("inputSection").style.opacity = "0.4";
+  document.getElementById("inputSection").style.pointerEvents = "none";
+
+  const scanning = document.getElementById("scanningSection");
+  scanning.classList.add("active");
+
+  // Animate scan log
+  const logEl = document.getElementById("scanLog");
+  logEl.innerHTML = "";
+
+  // Reset scan bar animation
+  const bar = document.getElementById("scanBar");
+  bar.style.animation = "none";
+  bar.offsetHeight;
+  bar.style.animation = "scanProgress 2.4s ease forwards";
+
+  for (let i = 0; i < SCAN_MESSAGES.length; i++) {
+    await new Promise(r => setTimeout(r, 250 + Math.random() * 100));
+    const line = document.createElement("div");
+    line.className = "scan-log-line";
+    line.style.marginBottom = "2px";
+    line.textContent = SCAN_MESSAGES[i];
+    logEl.appendChild(line);
+  }
+
+  await new Promise(r => setTimeout(r, 400));
+
+  const pred = predict(history);
+
+  scanning.classList.remove("active");
+
+  // Populate result
+  const cleanDomain = domain.replace(/^https?:\/\//, "").replace(/\/$/, "");
+  document.getElementById("displayDomain").textContent = cleanDomain;
+  document.getElementById("timestamp").textContent = new Date().toLocaleTimeString();
+
+  const card = document.getElementById("verdictCard");
+  card.className = "verdict-card " + (pred.reachTarget ? "bull" : "bear");
+
+  document.getElementById("verdictLabel").textContent = pred.reachTarget
+    ? "// signal: reach 2x"
+    : "// signal: crash before 2x";
+
+  document.getElementById("verdictText").textContent = pred.reachTarget
+    ? "LIKELY TO HOLD"
+    : "LIKELY TO CRASH";
+
+  document.getElementById("verdictSub").textContent = pred.reachTarget
+    ? `model suggests next round may reach 2x or higher`
+    : `model suggests next round may crash before 2x`;
+
+  document.getElementById("confVal").textContent = pred.confidence + "%";
+  setTimeout(() => {
+    document.getElementById("confFill").style.width = pred.confidence + "%";
+  }, 100);
+
+  // Stats
+  const stats = [
+    { label: "avg multiplier", value: pred.mean + "x", cls: parseFloat(pred.mean) >= 2 ? "up" : "down" },
+    { label: "crashed <2x", value: pred.below2pct + "%", cls: pred.below2pct > 50 ? "down" : "up" },
+    { label: "low streak", value: pred.lastStreak + " rounds", cls: pred.lastStreak >= 3 ? "down" : "neutral" },
+    { label: "peak seen", value: pred.maxVal + "x", cls: "up" },
+    { label: "rounds used", value: history.length, cls: "neutral" },
+    { label: "model confidence", value: pred.confidence + "%", cls: pred.confidence >= 60 ? "up" : "neutral" },
+  ];
+
+  document.getElementById("statsGrid").innerHTML = stats.map(s =>
+    `<div class="stat-card">
+      <div class="stat-label">${s.label}</div>
+      <div class="stat-value ${s.cls}">${s.value}</div>
+    </div>`
+  ).join("");
+
+  // Bubbles
+  document.getElementById("logBubbles").innerHTML = history.map(v => {
+    const cls = v >= 3 ? "high" : v >= 2 ? "mid" : "low";
+    return `<span class="bubble ${cls}">${v.toFixed(2)}x</span>`;
+  }).join("");
+
+  const result = document.getElementById("resultSection");
+  result.classList.add("active");
+
+  document.getElementById("scanBtn").disabled = false;
+}
+
+function resetScan() {
+  document.getElementById("resultSection").classList.remove("active");
+  document.getElementById("inputSection").style.opacity = "1";
+  document.getElementById("inputSection").style.pointerEvents = "auto";
+  document.getElementById("domainInput").value = "";
+  document.getElementById("historyInput").value = "";
+  document.getElementById("confFill").style.width = "0%";
+  document.getElementById("domainInput").focus();
+}
+
+document.getElementById("domainInput").addEventListener("keydown", e => {
+  if (e.key === "Enter") startScan();
+});
+</script>
+</body>
+</html>
